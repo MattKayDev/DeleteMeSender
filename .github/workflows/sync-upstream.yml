@@ -1,0 +1,31 @@
+name: Sync upstream letter engine
+
+# Pulls the latest gary23w/f-ck_data_brokers (letters, laws and broker lists) into web/py/fdb.zip,
+# checks it still works in Pyodide, and opens a pull request. Merging it redeploys the site.
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: scripts/sync-upstream.sh
+      - name: Smoke-test the bridge in Pyodide
+        run: node scripts/test-bridge.mjs
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: sync-upstream
+          commit-message: 'Sync upstream letter engine'
+          title: 'Sync upstream f*ck_data_brokers'
+          body: 'Automated weekly sync of the upstream package and broker lists. The Pyodide smoke test passed.'

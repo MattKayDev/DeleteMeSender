@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delete Me Sender: make data brokers delete you</title>
+  <meta name="description" content="Write legal deletion letters to 900+ data brokers and send them from your own Proton Mail. Runs entirely in your browser.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>Delete Me Sender</h1>
+      <p class="tag">Because "We value your privacy" is the funniest thing a data broker ever wrote.</p>
+    </div>
+  </header>
+
+  <nav class="steps wrap" aria-label="Steps">
+    <ol id="stepnav">
+      <li data-step="start">Start</li>
+      <li data-step="details">Your details</li>
+      <li data-step="letters">Write letters</li>
+      <li data-step="send">Send</li>
+      <li data-step="status">Status</li>
+    </ol>
+  </nav>
+
+  <main class="wrap">
+    <div id="loading" class="card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loading-text">Loading the letter engine (first visit downloads about 10 MB, then it is cached)…</p>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- START -->
+    <section id="step-start" class="step" hidden>
+      <div class="card">
+        <h2>Make data brokers delete you</h2>
+        <p>This writes a real legal deletion and opt-out letter, quoting the law where you live, to each of the
+          <strong id="broker-count">900+</strong> registered data brokers, and helps you send them from your own mailbox.</p>
+        <ul class="facts">
+          <li><strong>Private by design.</strong> Everything runs in this browser tab. Your details are stored only in this browser (IndexedDB) and are never sent to this website or anyone else, except in the letters you choose to send.</li>
+          <li><strong>Same letters as the original tool.</strong> The letter engine is the unmodified
+            <a href="https://github.com/gary23w/f-ck_data_brokers" target="_blank" rel="noopener">f*ck_data_brokers</a> Python code (v<span id="upstream-version">?</span>), running in your browser.</li>
+          <li><strong>Sends through Proton Mail by default.</strong> Each letter opens pre-filled in Proton Mail; you press Send. No passwords, no app, no server.</li>
+          <li><strong>The minimum.</strong> No street address, no birthday, no ID. Ever.</li>
+        </ul>
+        <label class="check">
+          <input type="checkbox" id="accept-policy">
+          <span>I have read and accept the <a href="https://github.com/gary23w/f-ck_data_brokers/blob/main/policy.md" target="_blank" rel="noopener">policy</a>: I send the letters and I am responsible for them.</span>
+        </label>
+        <div class="actions">
+          <button id="start-btn" class="primary" disabled>Get started</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- DETAILS -->
+    <section id="step-details" class="step" hidden>
+      <form id="details-form" class="card" novalidate>
+        <h2>Whose details should the brokers remove?</h2>
+        <p class="muted">When you send a request, the broker receives the details in that letter. Location details are optional.</p>
+
+        <label>Your full legal name
+          <input name="name" autocomplete="name" required>
+        </label>
+        <label>Your email address <span class="muted">(brokers reply here; use your Proton address to send with Proton)</span>
+          <input name="email" type="email" autocomplete="email" required>
+        </label>
+        <label>Other emails brokers may have <span class="muted">(optional, comma separated)</span>
+          <input name="email2" autocomplete="off">
+        </label>
+        <label class="check" id="reply-only-row" hidden>
+          <input type="checkbox" name="reply_only">
+          <span>My first address is new, made only for these requests. Give brokers only the other address(es) to find me by.</span>
+        </label>
+
+        <label>Where do you live? <span class="muted">(decides which law your letter quotes)</span>
+          <select name="place" required></select>
+        </label>
+        <div class="grid3">
+          <label>Country or territory <input name="country" autocomplete="country-name"></label>
+          <label>Region / state / county <input name="region" autocomplete="address-level1"></label>
+          <label>Town or city <input name="city" autocomplete="address-level2"></label>
+        </div>
+
+        <p id="details-error" class="error" hidden></p>
+        <div class="actions">
+          <button type="button" class="ghost" data-goto="start">Back</button>
+          <button type="submit" class="primary">Save and continue</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- LETTERS -->
+    <section id="step-letters" class="step" hidden>
+      <div class="card">
+        <h2>Write the deletion letters</h2>
+        <p id="letters-summary" class="muted"></p>
+        <div class="grid2">
+          <label>How many letters to write now
+            <input id="letters-limit" type="number" min="1" max="1000" value="25">
+          </label>
+          <label>Only brokers whose name contains <span class="muted">(optional)</span>
+            <input id="letters-match" placeholder="e.g. spokeo">
+          </label>
+        </div>
+        <p class="hint">Free mailboxes, Proton Free included, limit how much you can send. A new account is often held to a few dozen an hour and around 100–150 a day. Write a batch, send it, come back tomorrow for the next.</p>
+        <p id="letters-error" class="error" hidden></p>
+        <div class="actions">
+          <button class="ghost" data-goto="details">Back</button>
+          <button id="write-btn" class="primary">Write letters</button>
+          <button class="ghost" data-goto="send" id="to-send-btn">Go to sending →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEND -->
+    <section id="step-send" class="step" hidden>
+      <div class="card">
+        <h2>Send your letters</h2>
+        <fieldset class="methods">
+          <legend>How do you want to send?</legend>
+          <label class="method">
+            <input type="radio" name="method" value="proton" checked>
+            <span><strong>Proton Mail</strong> <span class="badge">default</span><br>
+              <span class="muted">Opens each letter pre-filled in Proton Mail on the web. Log in to Proton in this browser first. Check it, then press Send.</span></span>
+          </label>
+          <label class="method">
+            <input type="radio" name="method" value="mailto">
+            <span><strong>My default mail app</strong><br>
+              <span class="muted">Opens your computer's mail program (Apple Mail, Outlook, Thunderbird, Gmail if set as handler…). Long letters open with To and Subject filled. Paste the body with Copy body.</span></span>
+          </label>
+          <label class="method">
+            <input type="radio" name="method" value="copy">
+            <span><strong>Copy and paste</strong><br>
+              <span class="muted">Copy the address, subject and letter into any webmail yourself.</span></span>
+          </label>
+        </fieldset>
+
+        <div id="playwright-panel" class="runner-box" hidden>
+          <div class="runner-head">
+            <div>
+              <strong>Automated Proton Mail runner</strong> <span class="badge">Playwright</span>
+              <p class="muted runner-sub">Opens Chromium, logs in once (saved locally), and sends every waiting letter automatically with rate-limit delays.</p>
+            </div>
+          </div>
+          <div class="runner-controls">
+            <button id="run-all-proton-btn" class="primary">Run all through Proton Mail</button>
+            <button id="draft-all-proton-btn" class="ghost">Save all as Proton drafts</button>
+            <button id="stop-proton-btn" class="danger" hidden>Stop</button>
+            <label class="inline-field">Delay (sec)
+              <input id="runner-delay" type="number" min="0" max="300" value="20">
+            </label>
+            <label class="check inline">
+              <input type="checkbox" id="runner-keep-sig"> Keep Proton signature
+            </label>
+          </div>
+          <div id="runner-status" class="runner-status" hidden>
+            <p id="runner-status-text"></p>
+            <progress id="runner-progress" value="0" max="1"></progress>
+            <div id="runner-paused" class="confirm" hidden>
+              <span id="runner-pause-reason"></span>
+              <button id="runner-resume-sent" class="success">I sent it — continue</button>
+              <button id="runner-resume-skip" class="ghost">Skip this one</button>
+              <button id="runner-resume-stop" class="danger">Stop</button>
+            </div>
+            <details class="runner-log-wrap">
+              <summary>Runner log</summary>
+              <pre id="runner-log"></pre>
+            </details>
+          </div>
+        </div>
+        <p id="playwright-hint" class="hint" hidden>Want to send all letters automatically instead of clicking each one? Run <code>npm run web</code> locally to enable the Playwright Proton runner.</p>
+
+        <div class="queue-bar">
+          <span id="queue-count"></span>
+          <label class="check inline"><input type="checkbox" id="auto-advance" checked> After opening a letter, ask me if it went out</label>
+        </div>
+        <p class="hint">A sent letter is not a deletion. "Done" means the broker said so. Replies go to your mailbox; the original CLI can read and answer them.</p>
+      </div>
+
+      <div id="queue"></div>
+
+      <div class="actions">
+        <button class="ghost" data-goto="letters">← Write more letters</button>
+        <button class="ghost" data-goto="status">Status →</button>
+      </div>
+    </section>
+
+    <!-- STATUS -->
+    <section id="step-status" class="step" hidden>
+      <div class="card">
+        <h2>Where things stand</h2>
+        <dl id="status-list" class="status"></dl>
+      </div>
+      <div class="card">
+        <h3>Your data in this browser</h3>
+        <p class="muted">Your progress lives only in this browser. Download a backup to move it to another browser or computer, or to keep it safe if you clear site data. The backup is the same <code>state.json</code> the original command-line tool uses.</p>
+        <div class="actions left">
+          <button id="export-btn" class="ghost">Download backup</button>
+          <label class="button ghost">Restore backup<input id="import-file" type="file" accept="application/json,.json" hidden></label>
+          <button id="reset-btn" class="danger">Erase everything</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Letter engine: <a href="https://github.com/gary23w/f-ck_data_brokers" target="_blank" rel="noopener">gary23w/f-ck_data_brokers</a>
+      (MIT, commit <code id="upstream-commit">?</code>). Broker lists from public registries and reviewed sources.
+      Nothing you enter leaves your browser except in letters you send.</p>
+  </footer>
+
+  <template id="letter-tpl">
+    <article class="letter card">
+      <header>
+        <div>
+          <h3 class="broker"></h3>
+          <p class="meta"><span class="to"></span> · <span class="label"></span></p>
+        </div>
+        <span class="state-pill"></span>
+      </header>
+      <p class="subject"></p>
+      <details>
+        <summary>Read the letter</summary>
+        <pre class="body"></pre>
+      </details>
+      <div class="actions left">
+        <button class="primary open-btn">Open in Proton Mail</button>
+        <button class="ghost copy-to">Copy address</button>
+        <button class="ghost copy-subject">Copy subject</button>
+        <button class="ghost copy-body">Copy body</button>
+        <span class="spacer"></span>
+        <button class="ghost skip-btn" title="Never write to this broker">Skip broker</button>
+        <button class="success sent-btn">Mark as sent</button>
+      </div>
+      <div class="confirm" hidden>
+        <span>Did this one go out?</span>
+        <button class="success yes">Yes, it was sent</button>
+        <button class="ghost no">Not yet</button>
+      </div>
+    </article>
+  </template>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

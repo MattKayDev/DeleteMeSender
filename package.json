@@ -1,0 +1,22 @@
+{
+  "name": "delete-me-sender",
+  "version": "1.0.0",
+  "description": "Send .eml data-broker deletion requests via Proton Mail Web using Playwright",
+  "type": "module",
+  "scripts": {
+    "inspect": "node src/index.js --dry-run",
+    "confirm": "node src/index.js --mode confirm",
+    "draft": "node src/index.js --mode draft",
+    "send": "node src/index.js --mode send",
+    "web": "node src/server.js",
+    "web:sync": "scripts/sync-upstream.sh",
+    "web:test": "node scripts/test-bridge.mjs"
+  },
+  "dependencies": {
+    "mailparser": "^3.7.2",
+    "playwright": "^1.52.0"
+  },
+  "devDependencies": {
+    "pyodide": "^314.0.8"
+  }
+}

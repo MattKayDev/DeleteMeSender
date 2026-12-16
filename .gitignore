@@ -1,0 +1,17 @@
+# Dependencies & caches
+node_modules/
+__pycache__/
+.DS_Store
+
+# Local browser session & runtime state (NEVER commit)
+.browser-profile/
+sent_log.json
+state.json
+state.bak
+
+# Personal email drafts & generated pages (NEVER commit)
+*.eml
+emls/*.eml
+EMLs/
+send.html
+forms.html
