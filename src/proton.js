@@ -6,6 +6,7 @@ const SELECT_ALL_SHORTCUT = process.platform === 'darwin' ? 'Meta+A' : 'Control+
 
 const SELECTORS = {
   composeButton: '[data-testid="sidebar:compose"], button:has-text("New message")',
+  composer: '.composer-container',
   toInput: [
     '[data-testid="composer:to"] input',
     'input[data-testid="composer:to"]',
@@ -74,25 +75,57 @@ async function addRecipients(page, inputLocator, addresses) {
   }
 }
 
+async function activeComposer(page) {
+  const composers = page.locator(SELECTORS.composer);
+  return (await composers.count()) > 0 ? composers.last() : page;
+}
+
 export async function fillComposer(page, email, { keepSignature = false } = {}) {
+  // Wait briefly for any previous composer to finish closing; if one is stuck open, close it so it never intercepts clicks
+  const existing = page.locator(SELECTORS.composer);
+  if ((await existing.count()) > 0) {
+    const gone = await existing
+      .last()
+      .waitFor({ state: 'hidden', timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!gone) {
+      const strayClose = existing.last().locator(SELECTORS.closeButton).first();
+      if (await strayClose.isVisible().catch(() => false)) {
+        await strayClose.click().catch(() => {});
+        await page.waitForTimeout(400);
+      }
+    }
+  }
+
+  const beforeCount = await existing.count();
   const composeBtn = page.locator(SELECTORS.composeButton).first();
   await composeBtn.click();
 
-  // Wait for composer to open
-  const subjectInput = page.locator(SELECTORS.subjectInput).first();
+  // Wait for the newly opened composer (scoped to .last() so an older composer underneath can never be targeted)
+  await page.waitForFunction(
+    ([sel, prev]) => document.querySelectorAll(sel).length > prev,
+    [SELECTORS.composer, beforeCount],
+    { timeout: 15_000 }
+  ).catch(() => {});
+
+  const scope = await activeComposer(page);
+
+  // Wait for composer fields to appear inside the active composer
+  const subjectInput = scope.locator(SELECTORS.subjectInput).first();
   await subjectInput.waitFor({ state: 'visible', timeout: 15_000 });
 
   // Fill To recipients
-  const toInput = page.locator(SELECTORS.toInput).first();
+  const toInput = scope.locator(SELECTORS.toInput).first();
   await toInput.waitFor({ state: 'visible', timeout: 10_000 });
   await addRecipients(page, toInput, email.to);
 
   // Fill CC recipients if present
   if (email.cc.length > 0) {
-    const ccInput = page.locator(SELECTORS.ccInput).first();
+    const ccInput = scope.locator(SELECTORS.ccInput).first();
     const ccVisible = await ccInput.isVisible().catch(() => false);
     if (!ccVisible) {
-      const ccBtn = page.locator(SELECTORS.ccButton).first();
+      const ccBtn = scope.locator(SELECTORS.ccButton).first();
       if (await ccBtn.isVisible().catch(() => false)) {
         await ccBtn.click();
       }
@@ -106,9 +139,9 @@ export async function fillComposer(page, email, { keepSignature = false } = {}) 
   await subjectInput.fill(email.subject);
 
   // Fill Body (Rooster rich-text iframe or plain-text fallback)
-  const iframeCount = await page.locator(SELECTORS.roosterIframe).count();
+  const iframeCount = await scope.locator(SELECTORS.roosterIframe).count();
   if (iframeCount > 0) {
-    const frame = page.frameLocator(SELECTORS.roosterIframe).first();
+    const frame = scope.frameLocator(SELECTORS.roosterIframe).first();
     const editor = frame.locator(SELECTORS.roosterEditor).first();
     await editor.waitFor({ state: 'visible', timeout: 10_000 });
     await editor.click();
@@ -134,24 +167,25 @@ export async function fillComposer(page, email, { keepSignature = false } = {}) 
       await page.keyboard.press('Enter');
     }
   } else {
-    const plainEditor = page.locator(SELECTORS.plainTextEditor).first();
+    const plainEditor = scope.locator(SELECTORS.plainTextEditor).first();
     await plainEditor.waitFor({ state: 'visible', timeout: 10_000 });
     await plainEditor.click();
     if (!keepSignature) {
       await plainEditor.fill(email.body);
     } else {
-      const existing = await plainEditor.inputValue();
-      await plainEditor.fill(`${email.body}\n\n${existing}`);
+      const existingText = await plainEditor.inputValue();
+      await plainEditor.fill(`${email.body}\n\n${existingText}`);
     }
   }
 }
 
 export async function clickSend(page) {
-  const sendBtn = page.locator(SELECTORS.sendButton).first();
+  const scope = await activeComposer(page);
+  const sendBtn = scope.locator(SELECTORS.sendButton).first();
   await sendBtn.waitFor({ state: 'visible', timeout: 10_000 });
   await sendBtn.click();
 
-  // Wait for composer to close (indicating message was queued/sent)
+  // Wait for this composer to close (indicating message was queued/sent)
   // or detect if a verification challenge appeared
   const closed = await sendBtn
     .waitFor({ state: 'hidden', timeout: 15_000 })
@@ -174,13 +208,15 @@ export async function clickSend(page) {
     };
   }
 
+  await page.waitForTimeout(300);
   return { sent: true, needsManualAction: false };
 }
 
 export async function closeComposerAsDraft(page) {
   // Allow Proton's auto-save to settle
   await page.waitForTimeout(2000);
-  const closeBtn = page.locator(SELECTORS.closeButton).first();
+  const scope = await activeComposer(page);
+  const closeBtn = scope.locator(SELECTORS.closeButton).first();
   if (await closeBtn.isVisible().catch(() => false)) {
     await closeBtn.click();
     await page.waitForTimeout(500);
