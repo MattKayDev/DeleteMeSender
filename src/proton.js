@@ -36,7 +36,10 @@ const SELECTORS = {
     'iframe[src*="captcha" i]',
     'text="Human Verification"',
   ].join(', '),
+  errorToast: '.notification-error, .notifications-container [role="alert"]',
 };
+
+const RATE_LIMIT_RE = /not for bulk|bulk spam|sending limit|too many|rate limit|abuse|temporarily blocked|cannot send|could not be sent/i;
 
 export async function launchProtonBrowser(profileDir) {
   const absProfile = path.resolve(profileDir);
@@ -179,6 +182,21 @@ export async function fillComposer(page, email, { keepSignature = false } = {}) 
   }
 }
 
+async function checkRateLimitToast(page) {
+  const alerts = page.locator(SELECTORS.errorToast);
+  const count = await alerts.count().catch(() => 0);
+  for (let i = 0; i < count; i++) {
+    const el = alerts.nth(i);
+    if (await el.isVisible().catch(() => false)) {
+      const text = ((await el.innerText().catch(() => '')) || '').trim();
+      if (text && RATE_LIMIT_RE.test(text)) {
+        return text;
+      }
+    }
+  }
+  return null;
+}
+
 export async function clickSend(page) {
   const scope = await activeComposer(page);
   const sendBtn = scope.locator(SELECTORS.sendButton).first();
@@ -186,11 +204,20 @@ export async function clickSend(page) {
   await sendBtn.click();
 
   // Wait for this composer to close (indicating message was queued/sent)
-  // or detect if a verification challenge appeared
+  // or detect if a verification challenge / rate-limit toast appeared
   const closed = await sendBtn
     .waitFor({ state: 'hidden', timeout: 15_000 })
     .then(() => true)
     .catch(() => false);
+
+  const toastError = await checkRateLimitToast(page);
+  if (toastError) {
+    return {
+      sent: false,
+      needsManualAction: true,
+      reason: `Proton Mail rejected or limited sending: "${toastError}". Wait before sending more.`,
+    };
+  }
 
   if (!closed) {
     const challengeVisible = await page
@@ -208,7 +235,16 @@ export async function clickSend(page) {
     };
   }
 
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(400);
+  const lateToastError = await checkRateLimitToast(page);
+  if (lateToastError) {
+    return {
+      sent: false,
+      needsManualAction: true,
+      reason: `Proton Mail showed an error after send: "${lateToastError}". Check your Sent folder before continuing.`,
+    };
+  }
+
   return { sent: true, needsManualAction: false };
 }
 

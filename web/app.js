@@ -100,7 +100,7 @@ function busy(button, on, label) {
 
 // ---------- navigation ----------
 
-const STEPS = ['start', 'details', 'letters', 'send', 'status'];
+const STEPS = ['start', 'details', 'letters', 'send', 'replies', 'status'];
 let summary = null;
 
 function allowed(step) {
@@ -121,6 +121,7 @@ async function go(step) {
   if (step === 'details') fillDetails();
   if (step === 'letters') await renderLetters();
   if (step === 'send') await renderQueue();
+  if (step === 'replies') await renderReplies();
   if (step === 'status') await renderStatus();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -272,9 +273,13 @@ function updatePlaywrightPanel() {
   $('#playwright-hint').hidden = hasLocalPlaywright || prefs.method !== 'proton';
   if (showRunner) {
     const count = summary?.unsent || 0;
+    const limit = Math.max(1, Number($('#runner-limit').value) || 40);
+    const batchCount = Math.min(count, limit);
     const runBtn = $('#run-all-proton-btn');
     const draftBtn = $('#draft-all-proton-btn');
-    runBtn.textContent = count ? `Run all ${count} through Proton Mail` : 'Run all through Proton Mail';
+    runBtn.textContent = count
+      ? (batchCount < count ? `Run next ${batchCount} of ${count} through Proton Mail` : `Run all ${count} through Proton Mail`)
+      : 'Run all through Proton Mail';
     if (!runnerPollTimer) {
       runBtn.disabled = count === 0;
       draftBtn.disabled = count === 0;
@@ -283,11 +288,13 @@ function updatePlaywrightPanel() {
 }
 
 async function startPlaywrightRun(mode) {
-  const items = await call('queue');
-  if (items.length === 0) {
+  const allItems = await call('queue');
+  if (allItems.length === 0) {
     toast('No waiting letters to send.', 'warn');
     return;
   }
+  const limit = Math.max(1, Number($('#runner-limit').value) || 40);
+  const items = allItems.slice(0, limit);
   const delaySeconds = Math.max(0, Number($('#runner-delay').value) || 0);
   const keepSignature = $('#runner-keep-sig').checked;
 
@@ -494,6 +501,7 @@ function initSend() {
 
   $('#run-all-proton-btn').addEventListener('click', () => startPlaywrightRun('send'));
   $('#draft-all-proton-btn').addEventListener('click', () => startPlaywrightRun('draft'));
+  $('#runner-limit').addEventListener('input', updatePlaywrightPanel);
   $('#stop-proton-btn').addEventListener('click', () => fetch('/api/proton/stop', { method: 'POST' }));
   $('#runner-resume-sent').addEventListener('click', () =>
     fetch('/api/proton/resume', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'sent' }) }));
@@ -501,6 +509,106 @@ function initSend() {
     fetch('/api/proton/resume', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'skip' }) }));
   $('#runner-resume-stop').addEventListener('click', () =>
     fetch('/api/proton/resume', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stop' }) }));
+}
+
+// ---------- replies ----------
+
+let lastReplyRef = '';
+
+async function renderReplies() {
+  const select = $('#reply-ref');
+  const prev = select.value;
+  select.replaceChildren();
+  const autoOpt = document.createElement('option');
+  autoOpt.value = '';
+  autoOpt.textContent = 'Auto-detect from pasted reply (looks for req-… or company name)';
+  select.append(autoOpt);
+
+  const rows = await call('sent_requests');
+  for (const r of rows) {
+    const opt = document.createElement('option');
+    opt.value = r.ref;
+    opt.textContent = `${r.broker} — ${r.ref} (${r.state})`;
+    select.append(opt);
+  }
+  if (prev) select.value = prev;
+}
+
+function showReplyResult(res) {
+  const box = $('#reply-result');
+  box.hidden = false;
+  lastReplyRef = res.ref || lastReplyRef;
+  $('#reply-broker').textContent = `${res.broker || 'Broker'} (${lastReplyRef})`;
+  $('#reply-kind').textContent = (res.kind || 'classified').replace(/_/g, ' ');
+  $('#reply-meaning').textContent = res.meaning || '';
+
+  const showFormPushback = res.kind === 'use_form' || res.kind === 'click_link';
+  $('#reply-form-actions').hidden = !showFormPushback;
+
+  const answer = res.answer;
+  const answerBox = $('#reply-answer-box');
+  if (answer && answer.body) {
+    answerBox.hidden = false;
+    $('#reply-answer-subject').textContent = answer.subject || '';
+    $('#reply-answer-body').textContent = answer.body;
+  } else {
+    answerBox.hidden = true;
+  }
+}
+
+function initReplies() {
+  $('#reply-submit').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    const ref = $('#reply-ref').value.trim();
+    const text = $('#reply-text').value;
+    busy(btn, true, 'Analyzing…');
+    try {
+      const out = await call('read_reply', ref, text);
+      showError($('#reply-error'), null);
+      await refreshSummary();
+      showReplyResult(out.result);
+      toast(out.result.answer ? 'Pushback letter queued in Send!' : `Recorded reply (${out.result.kind}).`, 'ok');
+      await renderReplies();
+    } catch (err) {
+      showError($('#reply-error'), err);
+    } finally {
+      busy(btn, false);
+    }
+  });
+
+  $('#reply-clear').addEventListener('click', () => {
+    $('#reply-text').value = '';
+    $('#reply-ref').value = '';
+    $('#reply-result').hidden = true;
+    showError($('#reply-error'), null);
+  });
+
+  $('#reply-copy-answer').addEventListener('click', (e) => {
+    copy($('#reply-answer-body').textContent, e.currentTarget);
+  });
+
+  const runPushback = async (reason) => {
+    if (!lastReplyRef) return;
+    try {
+      const out = await call('form_pushback', lastReplyRef, reason);
+      await refreshSummary();
+      const ans = out.result?.answer || out.result;
+      if (ans?.body) {
+        $('#reply-answer-box').hidden = false;
+        $('#reply-answer-subject').textContent = ans.subject || '';
+        $('#reply-answer-body').textContent = ans.body;
+      }
+      $('#reply-form-actions').hidden = true;
+      toast('Email pushback letter queued in your Send tab!', 'ok');
+      await renderReplies();
+    } catch (err) {
+      toast(String(err.message || err), 'error');
+    }
+  };
+
+  $('#pushback-details').addEventListener('click', () => runPushback('details'));
+  $('#pushback-broken').addEventListener('click', () => runPushback('broken'));
+  $('#pushback-noid').addEventListener('click', () => runPushback('noid'));
 }
 
 // ---------- status ----------
@@ -591,6 +699,7 @@ async function main() {
   initDetails(info);
   initLetters();
   initSend();
+  initReplies();
   initStatus();
 
   $$('[data-goto]').forEach((el) => el.addEventListener('click', () => go(el.dataset.goto)));

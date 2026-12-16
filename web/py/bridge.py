@@ -16,7 +16,7 @@ os.makedirs(os.environ['FDB_HOME'], mode=0o700, exist_ok=True)
 if not hasattr(os, 'geteuid'):
     os.geteuid = lambda: 0
 
-from fuck_data_brokers import VERSION, errors, laws, pages, person, records, registry, roster, storage, tracker  # noqa: E402
+from fuck_data_brokers import VERSION, errors, laws, pages, person, records, registry, replies, roster, storage, tracker  # noqa: E402
 
 
 def _offline_fetch(url, known=None):
@@ -147,6 +147,44 @@ def import_state(text):
         state.clear()
         state.update(incoming)
         return _summary(state)
+
+    return _run(work, save=True)
+
+
+def sent_requests():
+    def work(state):
+        person.need_profile(state)
+        rows = []
+        for ref, req in state['requests'].items():
+            broker = state['brokers'].get(req['broker']) or {}
+            rows.append({
+                'ref': ref,
+                'broker': broker.get('name', req['broker']),
+                'email': broker.get('email', ''),
+                'state': req.get('state', ''),
+                'sent_at': req.get('sent_at', 0),
+            })
+        rows.sort(key=lambda r: (r['state'] == 'draft', r['broker'].lower()))
+        return rows
+
+    return _run(work)
+
+
+def read_reply(ref, text):
+    def work(state):
+        result = replies.read_reply(state, ref or None, text or '')
+        return {'result': result, **_summary(state)}
+
+    return _run(work, save=True)
+
+
+def form_pushback(ref, reason):
+    def work(state):
+        if reason == 'noid':
+            out = tracker.form_demands_id(state, ref)
+        else:
+            out = tracker.form_problem(state, ref, reason)
+        return {'result': out, **_summary(state)}
 
     return _run(work, save=True)
 

@@ -23,6 +23,7 @@
       <li data-step="details">Your details</li>
       <li data-step="letters">Write letters</li>
       <li data-step="send">Send</li>
+      <li data-step="replies">Broker replied?</li>
       <li data-step="status">Status</li>
     </ol>
   </nav>
@@ -153,7 +154,10 @@
             <button id="draft-all-proton-btn" class="ghost">Save all as Proton drafts</button>
             <button id="stop-proton-btn" class="danger" hidden>Stop</button>
             <label class="inline-field">Delay (sec)
-              <input id="runner-delay" type="number" min="0" max="300" value="20">
+              <input id="runner-delay" type="number" min="0" max="300" value="45">
+            </label>
+            <label class="inline-field">Max per run
+              <input id="runner-limit" type="number" min="1" max="500" value="40">
             </label>
             <label class="check inline">
               <input type="checkbox" id="runner-keep-sig"> Keep Proton signature
@@ -188,6 +192,55 @@
       <div class="actions">
         <button class="ghost" data-goto="letters">← Write more letters</button>
         <button class="ghost" data-goto="status">Status →</button>
+      </div>
+    </section>
+
+    <!-- REPLIES -->
+    <section id="step-replies" class="step" hidden>
+      <div class="card">
+        <h2>A broker replied. What now?</h2>
+        <p class="muted">Paste what the broker wrote (even an auto-reply saying "use our form", "click here", or "send your ID"). The engine classifies their excuse and drafts the right legal pushback letter straight into your Send queue.</p>
+
+        <label>Which request is this about? <span class="muted">(optional if the reply contains your <code>req-…</code> code)</span>
+          <select id="reply-ref">
+            <option value="">Auto-detect from pasted reply</option>
+          </select>
+        </label>
+
+        <label>Paste the broker's reply
+          <textarea id="reply-text" rows="8" placeholder="Paste the email subject and body the broker sent you…"></textarea>
+        </label>
+
+        <p id="reply-error" class="error" hidden></p>
+        <div class="actions left">
+          <button id="reply-submit" class="primary">Analyze reply &amp; draft pushback</button>
+          <button id="reply-clear" class="ghost" type="button">Clear</button>
+        </div>
+      </div>
+
+      <div id="reply-result" class="card" hidden>
+        <div class="reply-head">
+          <h3 id="reply-broker"></h3>
+          <span id="reply-kind" class="badge"></span>
+        </div>
+        <p id="reply-meaning"></p>
+
+        <div id="reply-form-actions" class="confirm" hidden>
+          <span>Want to push back by email instead of filling out their form?</span>
+          <button id="pushback-details" class="ghost">Form asks for extra details</button>
+          <button id="pushback-broken" class="ghost">Form / link is broken</button>
+          <button id="pushback-noid" class="danger">Form demands ID</button>
+        </div>
+
+        <div id="reply-answer-box" hidden>
+          <p class="muted">Pushback letter queued in your <strong>Send</strong> tab:</p>
+          <p id="reply-answer-subject" class="subject"></p>
+          <pre id="reply-answer-body" class="reply-pre"></pre>
+          <div class="actions left">
+            <button class="primary" data-goto="send">Go to Send queue →</button>
+            <button id="reply-copy-answer" class="ghost">Copy pushback letter</button>
+          </div>
+        </div>
       </div>
     </section>
 

@@ -55,11 +55,12 @@ code { background: var(--panel-2); padding: 0 .3em; border-radius: 4px; }
 .facts li { margin: .45rem 0; }
 
 label { display: block; margin: 12px 0; font-weight: 500; }
-input:not([type=checkbox]):not([type=radio]), select {
+input:not([type=checkbox]):not([type=radio]), select, textarea {
   display: block; width: 100%; margin-top: 6px; padding: 10px 12px; font: inherit; color: var(--text);
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
 }
-input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
 .check input { margin-top: .3rem; }
 .check.inline { margin: 0; font-size: .9rem; color: var(--muted); }
@@ -129,6 +130,13 @@ button.ghost:hover, .button.ghost:hover { border-color: var(--accent-2); }
 .confirm {
   margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #1c1917; border: 1px solid #78350f;
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+
+.reply-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.reply-head h3 { margin: 0; }
+.reply-pre {
+  white-space: pre-wrap; word-wrap: break-word; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 12px; font: .86rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 340px; overflow: auto;
 }
 
 .status { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
